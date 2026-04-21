@@ -1,0 +1,12 @@
+fileFormatVersion: 2
+guid: 3308a1174ca864acdbd126dd38564823
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences:
+  - infoPanelPrefab: {fileID: 4523613364306588409, guid: 174c9f488c6ff430290146fe1fa9c59b, type: 3}
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
