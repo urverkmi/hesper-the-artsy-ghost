@@ -4,11 +4,11 @@ using TMPro;
 public class ControllerSelect : MonoBehaviour
 {
     public GameObject infoPanelPrefab;
-    
-    private GameObject activePanel;
-    private Transform rightHand;
+    public AnnotationManager annotationManager;
 
+    private Transform rightHand;
     private LineRenderer lineRenderer;
+    private ContactPoint _hoveredPoint;
 
 
     void Start()
@@ -16,6 +16,8 @@ public class ControllerSelect : MonoBehaviour
         var rig = FindObjectOfType<OVRCameraRig>();
         rightHand = rig.rightControllerAnchor;
         lineRenderer = rightHand.GetComponentInChildren<LineRenderer>();
+
+        if (!annotationManager) annotationManager = FindObjectOfType<AnnotationManager>();
     }
 
     void Update()
@@ -30,6 +32,8 @@ public class ControllerSelect : MonoBehaviour
             lineRenderer.SetPosition(0, rightHand.position);
         }
 
+        ContactPoint frameHoverPoint = null;
+
         // Highlight on hover
         if (Physics.Raycast(ray, out RaycastHit hit, 10f))
         {
@@ -40,7 +44,7 @@ public class ControllerSelect : MonoBehaviour
             // var presence = hit.collider.GetComponent<HesperController>();
             // if (presence != null)
             // {
-            //     if (OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger, 
+            //     if (OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger,
             //         OVRInput.Controller.RTouch)
             //         || Input.GetKeyDown(KeyCode.Space))
             //     {
@@ -49,19 +53,44 @@ public class ControllerSelect : MonoBehaviour
             //     }
             // }
 
-            var point = hit.collider.GetComponent<ContactPoint>();
+            // Walk up the hierarchy: the collider may sit on a Background child
+            // while the script lives on the parent (rectangle-shaped buttons,
+            // composite layouts, etc.). GetComponentInParent handles both cases.
+            var point = hit.collider.GetComponentInParent<ContactPoint>();
             if (point != null)
             {
-                point.SetHovered(true);
+                bool busyOrConsumed = annotationManager &&
+                    (annotationManager.IsBusy || annotationManager.IsConsumed(point));
+
+                if (!busyOrConsumed)
+                {
+                    point.SetHovered(true);
+                    frameHoverPoint = point;
+                }
 
                 // Select contact point on trigger press
-                if (OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger, 
+                if (!busyOrConsumed && (OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger,
+                    OVRInput.Controller.RTouch)
+                    || Input.GetKeyDown(KeyCode.Space)))
+                {
+                    point.SetSelected();
+                    if (annotationManager) annotationManager.Show(point);
+                    else ShowInfo(point); // fallback if no AnnotationManager wired
+                    Debug.Log($"Selected ({point.visualPlacement}): {point.infoText}");
+                    frameHoverPoint = null; // segment owns the overlay now
+                }
+            }
+
+            var guideButton = hit.collider.GetComponentInParent<GuideButton>();
+            if (guideButton != null)
+            {
+                guideButton.SetHovered(true);
+
+                if (OVRInput.GetDown(OVRInput.Button.PrimaryIndexTrigger,
                     OVRInput.Controller.RTouch)
                     || Input.GetKeyDown(KeyCode.Space))
                 {
-                    point.SetSelected();
-                    ShowInfo(point);
-                    Debug.Log("Selected: " + point.infoText);
+                    guideButton.OnSelected();
                 }
             }
         } else
@@ -69,34 +98,39 @@ public class ControllerSelect : MonoBehaviour
             // No hit — extend ray 3 meters forward
             lineRenderer.SetPosition(1, rightHand.position + rightHand.forward * 3f);
         }
+
+        if (frameHoverPoint != _hoveredPoint)
+        {
+            if (annotationManager)
+            {
+                if (frameHoverPoint) annotationManager.ShowPreview(frameHoverPoint);
+                else annotationManager.HidePreview();
+            }
+            _hoveredPoint = frameHoverPoint;
+        }
     }
 
     public void ClearPanel()
     {
-        if (activePanel != null)
-            Destroy(activePanel);
-        activePanel = null;
+        if (annotationManager) annotationManager.ClearAll();
+        // legacy cleanup in case anything is still tagged InfoPanel
+        foreach (var panel in GameObject.FindGameObjectsWithTag("InfoPanel"))
+            Destroy(panel);
     }
 
     void ShowInfo(ContactPoint point)
     {
-        // Dismiss existing panel
-        if (activePanel != null)
-            Destroy(activePanel);
-
         // Spawn panel to the right of the artwork
         Vector3 panelPos = point.transform.position + new Vector3(0.4f, 0, 0);
-        activePanel = Instantiate(infoPanelPrefab, panelPos, 
-            Quaternion.identity);
-        
+        var panel = Instantiate(infoPanelPrefab, panelPos, Quaternion.identity);
+
         // Face the camera
         var cam = FindObjectOfType<OVRCameraRig>().centerEyeAnchor;
-        activePanel.transform.LookAt(cam);
-        activePanel.transform.Rotate(0, 180, 0); // flip so text isn't mirrored
+        panel.transform.LookAt(cam);
+        panel.transform.Rotate(0, 180, 0); // flip so text isn't mirrored
 
         // Set content
-        activePanel.GetComponentInChildren<TextMeshProUGUI>().text = 
-            point.infoText;
-        activePanel.tag = "InfoPanel";
+        panel.GetComponentInChildren<TextMeshProUGUI>().text = point.infoText;
+        panel.tag = "InfoPanel";
     }
 }

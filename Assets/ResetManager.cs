@@ -2,11 +2,8 @@ using UnityEngine;
 
 public class ResetManager : MonoBehaviour
 {
-    public HesperController hesperController;
     public ProximityManager proximityManager;
     public ArtworkAnchor artworkAnchor;
-    public GameObject hesperObject;
-    public GameObject[] contactPoints;
 
     void Update()
     {
@@ -26,31 +23,13 @@ public class ResetManager : MonoBehaviour
         foreach (var panel in panels)
             Destroy(panel);
 
-        // Hide contact points
-        foreach (var point in contactPoints)
-        {
-            point.SetActive(false);
-            // Reset color
-            var mat = point.GetComponent<Renderer>().material;
-            var color = mat.color;
-            color.a = 0.3f;
-            mat.color = color;
-        }
+        if (proximityManager) proximityManager.ResetState();
 
-        // Restore Hesper
-        hesperObject.GetComponent<Renderer>().enabled = true;
-        hesperObject.GetComponent<Collider>().enabled = true;
-        hesperObject.transform.localScale = hesperController.GetOriginalScale();
+        var controllerSelect = FindObjectOfType<ControllerSelect>();
+        if (controllerSelect) controllerSelect.ClearPanel();
 
-        // Reset Hesper's material
-        var hesperMat = hesperObject.GetComponent<Renderer>().material;
-        Color c = hesperMat.GetColor("_MainColor");
-        c.a = 0.3f;
-        hesperMat.SetColor("_MainColor", c);
-
-        hesperController.ResetState();
-        proximityManager.ResetState();
-
-        FindObjectOfType<ControllerSelect>().ClearPanel();
+        // Send ArtworkAnchor back to "waiting for QR" so pressing B restarts
+        // the full flow: scan QR -> guide image -> approach -> contact points.
+        if (artworkAnchor) artworkAnchor.ResetPlacement();
     }
 }
